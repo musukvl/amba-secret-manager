@@ -1,14 +1,14 @@
 # Amba Secret Manager
 
 ## Project Overview
-.NET 10 CLI tool to manage local secrets (.env files and .secrets directories) across projects. Saves/loads secret files to a centralized user folder using named profiles.
+.NET 11 CLI tool to manage local secrets (.env files and .secrets directories) across projects. Saves/loads secret files to a centralized user folder using named profiles.
 
 ## Terminology
 - **Secret files** — .env files and all files inside .secrets directories
 - **Profile** — a named set of secret files and folders
 
 ## Tech Stack
-- C# / .NET 10
+- C# / .NET 11
 - Spectre.Console (CLI framework)
 - xUnit (testing)
 

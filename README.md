@@ -99,7 +99,7 @@ NUGET_API_KEY=<your-key> ./scripts/publish-nuget.sh 1.0.0
 
 ## Requirements
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download) or later
+- [.NET 11 SDK](https://dotnet.microsoft.com/download) or later
 
 ## License
 

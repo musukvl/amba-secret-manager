@@ -18,7 +18,7 @@ public class HomeDirectoryTest : IDisposable
     public void DefaultStorage_UsesTheSystemUserProfile()
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        Assert.Equal(Path.Combine(home, ".secret-profiles"), SecretStorageService.GetStorageRoot(null));
+        Assert.Equal(Path.Combine(home, ".secret-profiles"), DirectoryProfileStorage.GetStorageRoot(null));
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public class HomeDirectoryTest : IDisposable
     [Fact]
     public async Task InvalidOverride_DoesNotFallBackToUserProfileOrWorkingDirectory()
     {
-        Assert.Throws<InvalidOperationException>(() => SecretStorageService.GetStorageRoot(Path.GetPathRoot(_root.FullName)));
+        Assert.Throws<InvalidOperationException>(() => DirectoryProfileStorage.GetStorageRoot(Path.GetPathRoot(_root.FullName)));
         foreach (var home in new[] { "relative", Path.Combine(_root.FullName, "missing") })
         {
             var result = await Run("save", home);

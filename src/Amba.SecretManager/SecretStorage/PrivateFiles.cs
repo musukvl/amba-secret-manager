@@ -68,7 +68,7 @@ internal static class PrivateFiles
         });
     }
 
-    public static bool IsExecutable(string path) =>
+    private static bool IsExecutable(string path) =>
         !OperatingSystem.IsWindows() && File.GetUnixFileMode(path).HasFlag(UnixFileMode.UserExecute);
 
     public static void Restrict(string path, bool executable)
@@ -79,18 +79,51 @@ internal static class PrivateFiles
             File.SetUnixFileMode(path, executable ? OwnerOnly : ReadWrite);
     }
 
-    public static void Restore(string source, string destination, bool executable)
+    public static void RejectLink(string path)
+    {
+        try
+        {
+            if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+                throw new IOException($"Symbolic links and junctions are not allowed: '{path}'.");
+        }
+        catch (FileNotFoundException) { }
+        catch (DirectoryNotFoundException) { }
+    }
+
+    public static string ResolvePath(string root, string relative)
+    {
+        if (string.IsNullOrEmpty(relative) || Path.IsPathRooted(relative))
+            throw new InvalidDataException("Expected a relative file path in the profile.");
+
+        var path = root;
+        foreach (var part in relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar]))
+        {
+            if (part is "" or "." or ".." || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                throw new InvalidDataException("Invalid relative file path in the profile.");
+            path = Path.Combine(path, part);
+            RejectLink(path);
+        }
+        return path;
+    }
+
+    public static SecretFile Describe(string root, string path)
+    {
+        var relative = Path.GetRelativePath(root, path);
+        return new SecretFile(relative, IsExecutable(path), () => File.OpenRead(ResolvePath(root, relative)));
+    }
+
+    public static void Restore(SecretFile file, string destination)
     {
         var directory = Path.GetDirectoryName(destination)!;
         EnsureDirectory(directory);
         var temporary = Path.Combine(directory, $".amba-sm-{Guid.NewGuid():N}.tmp");
-        using var input = File.OpenRead(source);
+        using var input = file.OpenRead();
         var output = Create(temporary);
         try
         {
             using (output)
                 input.CopyTo(output);
-            Restrict(temporary, executable);
+            Restrict(temporary, file.Executable);
             File.Move(temporary, destination, overwrite: true);
         }
         finally

@@ -11,7 +11,7 @@ internal static class Program
     {
         try
         {
-            return Run(args, new DirectoryInfo(Environment.CurrentDirectory), new SecretStorageService(), AnsiConsole.Console);
+            return Run(args, new DirectoryInfo(Environment.CurrentDirectory), new DirectoryProfileStorage(), AnsiConsole.Console);
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
@@ -20,7 +20,7 @@ internal static class Program
         }
     }
 
-    internal static int Run(string[] args, DirectoryInfo directory, SecretStorageService storage, IAnsiConsole console)
+    internal static int Run(string[] args, DirectoryInfo directory, IProfileStorage storage, IAnsiConsole console)
     {
         if (args.Contains("--"))
         {
@@ -36,7 +36,7 @@ internal static class Program
             config.UseStrictParsing();
             config.ConfigureConsole(console);
             config.Settings.Registrar.RegisterInstance(directory);
-            config.Settings.Registrar.RegisterInstance(storage);
+            config.Settings.Registrar.RegisterInstance(new SecretStorageService(storage));
 
             config.AddCommand<SaveCommand>("save")
                   .WithDescription("Save secret files to a profile");
@@ -46,6 +46,9 @@ internal static class Program
 
             config.AddCommand<ListCommand>("list")
                   .WithDescription("List all saved profiles");
+
+            config.AddCommand<ShowCommand>("show")
+                  .WithDescription("Show the saved file tree and size without revealing secret values");
         });
 
         return app.Run(args);

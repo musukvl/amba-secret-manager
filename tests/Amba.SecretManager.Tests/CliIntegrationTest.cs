@@ -3,16 +3,20 @@ using Spectre.Console.Testing;
 
 namespace Amba.SecretManager.Tests;
 
-public class CliIntegrationTest : IDisposable
+public sealed class DirectoryCliIntegrationTest() : CliIntegrationTest(path => new DirectoryProfileStorage(path));
+
+public sealed class MemoryCliIntegrationTest() : CliIntegrationTest(_ => new MemoryProfileStorage());
+
+public abstract class CliIntegrationTest : IDisposable
 {
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("AmbaCli_");
     private readonly DirectoryInfo _project;
-    private readonly string _profiles;
+    private readonly IProfileStorage _storage;
 
-    public CliIntegrationTest()
+    protected CliIntegrationTest(Func<string, IProfileStorage> createStorage)
     {
         _project = _root.CreateSubdirectory("myapp");
-        _profiles = Path.Combine(_root.FullName, ".secret-profiles");
+        _storage = createStorage(Path.Combine(_root.FullName, ".secret-profiles"));
     }
 
     [Fact]
@@ -20,6 +24,47 @@ public class CliIntegrationTest : IDisposable
     {
         Assert.Contains("amba-sm ", RunSuccessfully(_project, "--help"));
         Assert.Contains("amba-sm save", RunSuccessfully(_project, "save", "--help"));
+        Assert.Contains("amba-sm show", RunSuccessfully(_project, "show", "--help"));
+    }
+
+    [Fact]
+    public void Show_ListsSavedPathsAndByteCountsWithoutRestoringOrPrintingSecrets()
+    {
+        var env = Path.Combine(_project.FullName, ".env");
+        var folder = _project.CreateSubdirectory(Path.Combine("api", ".secrets"));
+        var key = Path.Combine(folder.FullName, "[key].bin");
+        File.WriteAllBytes(key, [0, 1, 255]);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(key, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        File.WriteAllText(env, "SECRET=hidden");
+        RunSuccessfully(_project, "save");
+        File.Delete(key);
+        File.WriteAllText(env, "LOCAL");
+
+        var output = RunSuccessfully(_project, "show");
+
+        Assert.Equal(output, RunSuccessfully(_root.CreateSubdirectory("other"), "show", "myapp"));
+        Assert.Contains(".env", output);
+        Assert.Contains("api/", output);
+        Assert.Contains(".secrets/", output);
+        Assert.Contains("[key].bin", output);
+        Assert.Contains("2 files", output);
+        Assert.Contains("16 bytes", output);
+        Assert.DoesNotContain("hidden", output);
+        Assert.DoesNotContain(".amba-sm-", output);
+        Assert.False(File.Exists(key));
+        Assert.Equal("LOCAL", File.ReadAllText(env));
+    }
+
+    [Fact]
+    public void Show_DistinguishesEmptyAndMissingProfiles()
+    {
+        Assert.Equal((1, "Profile not found"), Invoke(_project, "show", "empty"));
+        RunSuccessfully(_project, "save", "empty", "--force");
+        var output = RunSuccessfully(_project, "show", "empty");
+        Assert.Contains("empty", output);
+        Assert.Contains("0 files", output);
+        Assert.Contains("0 bytes", output);
     }
 
     [Fact]
@@ -125,7 +170,7 @@ public class CliIntegrationTest : IDisposable
             "C:profile", "NUL.txt", "com1", "one*two", Path.Combine(_root.FullName, "absolute")];
         foreach (var name in names)
         {
-            foreach (var command in new[] { "save", "load" })
+            foreach (var command in new[] { "save", "load", "show" })
             {
                 var (exitCode, output) = Invoke(_project, command, name);
                 Assert.NotEqual(0, exitCode);
@@ -134,7 +179,7 @@ public class CliIntegrationTest : IDisposable
         }
 
         Assert.Equal("LOCAL=1", File.ReadAllText(env));
-        Assert.Equal("ORIGINAL=1", File.ReadAllText(Path.Combine(_profiles, "myapp", ".env")));
+        Assert.Equal("ORIGINAL=1", ReadSavedEnv("myapp"));
         Assert.Equal("myapp", RunSuccessfully(_project, "list"));
     }
 
@@ -152,16 +197,17 @@ public class CliIntegrationTest : IDisposable
         var failed = Invoke(_project, "save", "prod");
         Assert.NotEqual(0, failed.ExitCode);
         Assert.Contains("--force", failed.Output);
-        Assert.Equal("ORIGINAL=1", File.ReadAllText(Path.Combine(_profiles, "prod", ".env")));
+        Assert.Equal("ORIGINAL=1", ReadSavedEnv("prod"));
 
         RunSuccessfully(_project, "save", "prod", "--force");
         Assert.Equal("prod", RunSuccessfully(_project, "list"));
-        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(_profiles, "prod")));
+        Assert.Empty(_storage.Load("prod"));
     }
 
     [Theory]
     [InlineData("save")]
     [InlineData("load")]
+    [InlineData("show")]
     [InlineData("list")]
     public void UnexpectedArgumentsAfterSeparator_CannotSelectDefaultProfile(string command)
     {
@@ -175,7 +221,7 @@ public class CliIntegrationTest : IDisposable
         Assert.NotEqual(0, exitCode);
         Assert.Contains("--", output);
         Assert.Equal("LOCAL=1", File.ReadAllText(env));
-        Assert.Equal("ORIGINAL=1", File.ReadAllText(Path.Combine(_profiles, "myapp", ".env")));
+        Assert.Equal("ORIGINAL=1", ReadSavedEnv("myapp"));
         Assert.Equal("myapp", RunSuccessfully(_project, "list"));
     }
 
@@ -184,7 +230,7 @@ public class CliIntegrationTest : IDisposable
     {
         var (exitCode, _) = Invoke(_project, "save", "--typo");
         Assert.NotEqual(0, exitCode);
-        Assert.False(Directory.Exists(_profiles));
+        Assert.Empty(_storage.ListProfiles());
     }
 
     [Fact]
@@ -204,7 +250,15 @@ public class CliIntegrationTest : IDisposable
 
         Assert.NotEqual(0, exitCode);
         Assert.Contains("savve", output);
-        Assert.False(Directory.Exists(_profiles));
+        Assert.Empty(_storage.ListProfiles());
+    }
+
+    private string ReadSavedEnv(string profile)
+    {
+        var file = Assert.Single(_storage.Load(profile));
+        Assert.Equal(".env", file.RelativePath);
+        using var reader = new StreamReader(file.OpenRead());
+        return reader.ReadToEnd();
     }
 
     private string RunSuccessfully(DirectoryInfo directory, params string[] args)
@@ -217,7 +271,7 @@ public class CliIntegrationTest : IDisposable
     private (int ExitCode, string Output) Invoke(DirectoryInfo directory, params string[] args)
     {
         using var console = new TestConsole();
-        var exitCode = Program.Run(args, directory, new SecretStorageService(_profiles), console);
+        var exitCode = Program.Run(args, directory, _storage, console);
         return (exitCode, console.Output.Trim());
     }
 

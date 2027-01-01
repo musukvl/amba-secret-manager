@@ -7,6 +7,7 @@
 - Use `SM_HOME` to select an existing absolute home directory. Storage lives in its `.secret-profiles` subdirectory.
 - Save prepares a complete replacement before moving the old profile. Empty saves require `--force`. Unexpected arguments after `--` are rejected.
 - The CLI checks for links, restricts permissions on stored and restored files, and preserves owner execute permission on Unix.
+- Use `amba-sm show [profile-name]` to inspect saved paths and sizes without printing values or restoring files.
 - CI tests the installed package on Linux, macOS and Windows.
 
 ## v1.0.1 — 2026-03-21

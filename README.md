@@ -67,6 +67,22 @@ Shows all saved profiles.
 amba-sm list
 ```
 
+### Inspect a profile
+
+`amba-sm show [profile-name]` shows the saved file tree, file count and total
+size in bytes. It defaults to the current directory name. The command leaves local files untouched and never
+prints secret values.
+
+```text
+$ amba-sm show production
+production
+├── .env
+└── api/
+    └── .secrets/
+        └── key.bin
+2 files · 16 bytes
+```
+
 ## Profile storage
 
 By default, `amba-sm` uses the current user's home directory from .NET. Profiles live in

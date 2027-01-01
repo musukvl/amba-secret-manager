@@ -22,7 +22,7 @@ public class StorageServiceTest : IDisposable
         Directory.CreateDirectory(_testRepoPath);
         Directory.CreateDirectory(_storagePath);
 
-        _service = new SecretStorageService(_storagePath);
+        _service = new SecretStorageService(new DirectoryProfileStorage(_storagePath));
 
         CreateTestRepository();
     }
@@ -99,7 +99,7 @@ public class StorageServiceTest : IDisposable
         Assert.True(File.Exists(Path.Combine(profile, ".env")));
 
         var storage = Path.Combine(_testRepoPath, ".secret-profiles");
-        var nested = new SecretStorageService(storage);
+        var nested = new SecretStorageService(new DirectoryProfileStorage(storage));
         Assert.Throws<IOException>(() => nested.SaveSecrets("myapp", _testRepoPath));
         Assert.False(Directory.Exists(storage));
     }
@@ -114,7 +114,7 @@ public class StorageServiceTest : IDisposable
         Directory.CreateSymbolicLink(link, _testRepoPath);
         Assert.Throws<IOException>(() => _service.SaveSecrets("linked", _testRepoPath));
         Assert.Throws<IOException>(() => _service.LoadSecrets("linked", _testRepoPath));
-        var linkedStorage = new SecretStorageService(link);
+        var linkedStorage = new SecretStorageService(new DirectoryProfileStorage(link));
         Assert.Throws<IOException>(() => linkedStorage.SaveSecrets("myapp", _testRepoPath));
         Assert.Throws<IOException>(() => linkedStorage.ListProfiles());
         Assert.True(File.Exists(Path.Combine(_testRepoPath, ".env")));
@@ -139,7 +139,7 @@ public class StorageServiceTest : IDisposable
         else
             Directory.CreateSymbolicLink(link, Path.Combine(_testRepoPath, "backend"));
 
-        Assert.Throws<IOException>(() => SecretStorageService.GetStorageRoot(link));
+        Assert.Throws<IOException>(() => DirectoryProfileStorage.GetStorageRoot(link));
         Assert.Throws<IOException>(() => _service.LoadSecrets("prod", _testRepoPath));
         Assert.Equal("DB_HOST=localhost", File.ReadAllText(Path.Combine(_testRepoPath, "backend", ".env")));
     }
@@ -157,6 +157,39 @@ public class StorageServiceTest : IDisposable
         Assert.Throws<ArgumentException>(() => _service.SaveSecrets(backup, _testRepoPath, force: true));
         Assert.Throws<ArgumentException>(() => _service.LoadSecrets(backup, _testRepoPath));
         Assert.Equal("backup", File.ReadAllText(file));
+    }
+
+    [Fact]
+    public void LoadSecrets_RejectsUnsafeProviderPathsBeforeRestoringAnyFile()
+    {
+        var storage = new MemoryProfileStorage();
+        var service = new SecretStorageService(storage);
+        var local = Path.Combine(_testRepoPath, ".env");
+        var outside = Path.Combine(_storagePath, "outside.env");
+        var relative = Path.GetRelativePath(_testRepoPath, outside);
+        foreach (var path in new[] { relative, outside })
+        {
+            storage.Save("bad", [
+                new SecretFile(".env", false, () => new MemoryStream([1])),
+                new SecretFile(path, false, () => new MemoryStream([2]))
+            ]);
+
+            Assert.Throws<InvalidDataException>(() => service.LoadSecrets("bad", _testRepoPath));
+            Assert.Equal("APP_ENV=development\nDEBUG=true", File.ReadAllText(local));
+            Assert.False(File.Exists(outside));
+        }
+    }
+
+    [Fact]
+    public void DirectoryStorage_RejectsInvalidFilePathsWithoutReplacingProfile()
+    {
+        var storage = new DirectoryProfileStorage(_storagePath);
+        _service.SaveSecrets("prod", _testRepoPath);
+        var file = new SecretFile("../outside.env", false, () => new MemoryStream([1]));
+
+        Assert.Throws<InvalidDataException>(() => storage.Save("prod", [file]));
+        Assert.False(File.Exists(Path.Combine(_storagePath, "outside.env")));
+        Assert.True(File.Exists(Path.Combine(_storagePath, "prod", ".env")));
     }
 
     [Fact]
@@ -181,7 +214,7 @@ public class StorageServiceTest : IDisposable
         var profile = Path.Combine(_storagePath, "prod");
         var missing = Path.Combine(_storagePath, "missing");
 
-        Assert.ThrowsAny<IOException>(() => SecretStorageService.ReplaceProfile(missing, profile));
+        Assert.ThrowsAny<IOException>(() => DirectoryProfileStorage.ReplaceProfile(missing, profile));
 
         Assert.Single(Directory.GetDirectories(_storagePath));
         Assert.True(File.Exists(Path.Combine(profile, ".env")));
@@ -390,7 +423,7 @@ public class StorageServiceTest : IDisposable
     public void ListProfiles_ReturnsEmptyWhenNoProfiles()
     {
         var emptyStorage = Path.Combine(Path.GetTempPath(), $"AmbaEmpty_{Guid.NewGuid():N}");
-        var svc = new SecretStorageService(emptyStorage);
+        var svc = new SecretStorageService(new DirectoryProfileStorage(emptyStorage));
 
         Assert.Empty(svc.ListProfiles());
     }

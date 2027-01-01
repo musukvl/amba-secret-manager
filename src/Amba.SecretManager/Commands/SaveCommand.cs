@@ -5,12 +5,8 @@ using Amba.SecretManager.SecretStorage;
 
 namespace Amba.SecretManager.Commands;
 
-class SaveSettings : CommandSettings
+class SaveSettings : ProfileSettings
 {
-    [Description("Profile name (defaults to current directory name).")]
-    [CommandArgument(0, "[profile-name]")]
-    public string? ProfileName { get; init; }
-
     [Description("Allow saving an empty profile, replacing any previous contents.")]
     [CommandOption("--force")]
     public bool Force { get; init; }

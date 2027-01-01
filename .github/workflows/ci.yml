@@ -6,11 +6,39 @@ permissions:
   contents: read
 
 jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/cache@v6
+        with:
+          path: artifacts/sqlcipher
+          key: sqlcipher-${{ hashFiles('scripts/build-sqlcipher.sh') }}
+      - run: bash scripts/pack.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sqlcipher
+          path: artifacts/sqlcipher/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Amba.SecretManager
+          path: artifacts/Amba.SecretManager.*.nupkg
+          if-no-files-found: error
+          retention-days: 7
+
   test:
+    needs: package
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -19,5 +47,15 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '11.0.x'
-      - run: bash scripts/verify.sh
+      - uses: actions/download-artifact@v8
+        with:
+          name: Amba.SecretManager
+          path: artifacts
+      - uses: actions/download-artifact@v8
+        with:
+          name: sqlcipher
+          path: artifacts/sqlcipher
+      - run: bash scripts/build.sh Release
+        shell: bash
+      - run: bash scripts/test-package.sh
         shell: bash

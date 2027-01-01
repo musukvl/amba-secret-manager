@@ -72,7 +72,19 @@ public class HomeDirectoryTest : IDisposable
         Assert.Empty(_root.GetDirectories(".secret-profiles", SearchOption.AllDirectories));
     }
 
-    private async Task<(int ExitCode, string Output)> Run(string command, string? smHome, string? home = null)
+    [Theory]
+    [InlineData("typo", "SM_PROVIDER")]
+    [InlineData("sqlcipher", "SM_PASSWORD")]
+    public async Task InvalidProviderOrMissingPassword_NeverSavesPlaintext(string provider, string error)
+    {
+        var result = await Run("save", _root.FullName, provider: provider);
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains(error, result.Output);
+        Assert.False(Directory.Exists(Path.Combine(_root.FullName, ".secret-profiles")));
+        Assert.False(File.Exists(Path.Combine(_root.FullName, ".secret-profiles.db")));
+    }
+
+    private async Task<(int ExitCode, string Output)> Run(string command, string? smHome, string? home = null, string? provider = null)
     {
         var start = new ProcessStartInfo("dotnet")
         {
@@ -83,6 +95,10 @@ public class HomeDirectoryTest : IDisposable
             UseShellExecute = false
         };
         start.Environment["HOME"] = home ?? _root.FullName;
+        start.Environment.Remove("SM_PASSWORD");
+        start.Environment.Remove("SM_PROVIDER");
+        if (provider != null)
+            start.Environment["SM_PROVIDER"] = provider;
         if (smHome is null)
             start.Environment.Remove("SM_HOME");
         else

@@ -1,19 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Usage: ./scripts/pack.sh <VERSION> [CONFIGURATION]
-# Example: ./scripts/pack.sh 2.0.0
-#          ./scripts/pack.sh 2.0.0 Debug
-
-if [ $# -lt 1 ]; then
-    echo "Usage: $0 <VERSION> [CONFIGURATION]"
-    exit 1
-fi
-
-VERSION="$1"
+cd "$(dirname "$0")/.."
+VERSION="${1:-$(dotnet msbuild src/Amba.SecretManager/Amba.SecretManager.csproj -getProperty:Version | tr -d '\r')}"
 CONFIGURATION="${2:-Release}"
 PROJECT="src/Amba.SecretManager/Amba.SecretManager.csproj"
 OUTPUT_DIR="artifacts"
+
+bash scripts/build-sqlcipher.sh
 
 echo "==> Packing NuGet tool package v${VERSION} ($CONFIGURATION)..."
 dotnet pack "$PROJECT" -c "$CONFIGURATION" -o "$OUTPUT_DIR" -p:Version="$VERSION"

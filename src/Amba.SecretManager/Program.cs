@@ -11,7 +11,15 @@ internal static class Program
     {
         try
         {
-            return Run(args, new DirectoryInfo(Environment.CurrentDirectory), new DirectoryProfileStorage(), AnsiConsole.Console);
+            var root = DirectoryProfileStorage.GetStorageRoot(Environment.GetEnvironmentVariable("SM_HOME"));
+            IProfileStorage storage = Environment.GetEnvironmentVariable("SM_PROVIDER")?.ToLowerInvariant() switch
+            {
+                null or "directory" => new DirectoryProfileStorage(root),
+                "sqlcipher" => new SqlCipherProfileStorage(root + ".db", Environment.GetEnvironmentVariable("SM_PASSWORD")),
+                _ => throw new InvalidOperationException("Invalid SM_PROVIDER. Use directory or sqlcipher.")
+            };
+            using var lifetime = storage as IDisposable;
+            return Run(args, new DirectoryInfo(Environment.CurrentDirectory), storage, AnsiConsole.Console);
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {

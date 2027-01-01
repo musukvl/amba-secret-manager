@@ -1,20 +1,36 @@
-using Spectre.Console.Cli;
 using Amba.SecretManager.Commands;
+using Amba.SecretManager.SecretStorage;
+using Spectre.Console;
+using Spectre.Console.Cli;
 
-var app = new CommandApp();
+namespace Amba.SecretManager;
 
-app.Configure(config =>
+internal static class Program
 {
-    config.SetApplicationName("sm");
+    private static int Main(string[] args) =>
+        Run(args, new DirectoryInfo(Environment.CurrentDirectory), new SecretStorageService(), AnsiConsole.Console);
 
-    config.AddCommand<SaveCommand>("save")
-          .WithDescription("Save secret files to a profile");
+    internal static int Run(string[] args, DirectoryInfo directory, SecretStorageService storage, IAnsiConsole console)
+    {
+        var app = new CommandApp();
 
-    config.AddCommand<LoadCommand>("load")
-          .WithDescription("Load secret files from a profile");
+        app.Configure(config =>
+        {
+            config.SetApplicationName("sm");
+            config.ConfigureConsole(console);
+            config.Settings.Registrar.RegisterInstance(directory);
+            config.Settings.Registrar.RegisterInstance(storage);
 
-    config.AddCommand<ListCommand>("list")
-          .WithDescription("List all saved profiles");
-});
+            config.AddCommand<SaveCommand>("save")
+                  .WithDescription("Save secret files to a profile");
 
-return app.Run(args);
+            config.AddCommand<LoadCommand>("load")
+                  .WithDescription("Load secret files from a profile");
+
+            config.AddCommand<ListCommand>("list")
+                  .WithDescription("List all saved profiles");
+        });
+
+        return app.Run(args);
+    }
+}

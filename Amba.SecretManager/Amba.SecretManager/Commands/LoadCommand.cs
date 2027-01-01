@@ -12,24 +12,21 @@ class LoadSettings : CommandSettings
     public string? ProfileName { get; init; }
 }
 
-sealed class LoadCommand : Command<LoadSettings>
+sealed class LoadCommand(DirectoryInfo directory, SecretStorageService service, IAnsiConsole console) : Command<LoadSettings>
 {
     public override int Execute(CommandContext context, LoadSettings settings, CancellationToken cancellationToken)
     {
-        var destinationPath = Environment.CurrentDirectory;
-        var profileName = settings.ProfileName ?? new DirectoryInfo(destinationPath).Name;
-
-        var service = new SecretStorageService();
+        var profileName = settings.ProfileName ?? directory.Name;
 
         if (!service.ProfileExists(profileName))
         {
-            AnsiConsole.MarkupLine($"[red]Profile not found[/]");
+            console.MarkupLine("[red]Profile not found[/]");
             return 1;
         }
 
-        service.LoadSecrets(profileName, destinationPath);
+        service.LoadSecrets(profileName, directory.FullName);
 
-        AnsiConsole.MarkupLine($"[green]Loaded secrets from profile '{profileName}'.[/]");
+        console.MarkupLine($"[green]Loaded secrets from profile '{profileName}'.[/]");
         return 0;
     }
 }

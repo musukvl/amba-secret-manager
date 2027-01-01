@@ -12,17 +12,15 @@ class SaveSettings : CommandSettings
     public string? ProfileName { get; init; }
 }
 
-sealed class SaveCommand : Command<SaveSettings>
+sealed class SaveCommand(DirectoryInfo directory, SecretStorageService service, IAnsiConsole console) : Command<SaveSettings>
 {
     public override int Execute(CommandContext context, SaveSettings settings, CancellationToken cancellationToken)
     {
-        var sourcePath = Environment.CurrentDirectory;
-        var profileName = settings.ProfileName ?? new DirectoryInfo(sourcePath).Name;
+        var profileName = settings.ProfileName ?? directory.Name;
 
-        var service = new SecretStorageService();
-        service.SaveSecrets(profileName, sourcePath);
+        service.SaveSecrets(profileName, directory.FullName);
 
-        AnsiConsole.MarkupLine($"[green]Saved secrets to profile '{profileName}'.[/]");
+        console.MarkupLine($"[green]Saved secrets to profile '{profileName}'.[/]");
         return 0;
     }
 }

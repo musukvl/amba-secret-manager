@@ -56,6 +56,21 @@ Shows all saved profiles.
 sm list
 ```
 
+## Profile storage
+
+By default, `sm` uses the current user's home directory from .NET. Profiles live in
+`~/.secret-profiles` on Linux and macOS and usually in `%USERPROFILE%\.secret-profiles` on Windows.
+
+Set `SM_HOME` to an existing, absolute directory to use a different home. For example,
+`SM_HOME=/mnt/private sm save demo` saves to `/mnt/private/.secret-profiles/demo`.
+In PowerShell, use `$env:SM_HOME = 'D:\Private'` before running `sm`. Use the same
+setting for `save`, `load` and `list`. Changing it leaves existing profiles in place.
+
+- A missing, relative or filesystem-root home causes an error. Keep the project and storage directories separate.
+- Use a single folder name for a profile. Paths, trailing spaces or dots, and reserved Windows filenames are rejected.
+- Use regular directories for the storage root and profiles. Symbolic links and junctions at those locations are rejected.
+- Secrets are stored in plaintext. On save, `sm` restricts the storage root to the current user. On Linux and macOS, saved directories use mode `700` and files use `600`. On Windows, new profiles inherit the storage directory's current-user access rule.
+
 ## What counts as a secret file?
 
 - All `*.env` files (`.env`, `production.env`, `local.env`, etc.) anywhere in the project tree

@@ -20,7 +20,7 @@ sealed class SaveCommand(DirectoryInfo directory, SecretStorageService service, 
 
         service.SaveSecrets(profileName, directory.FullName);
 
-        console.MarkupLine($"[green]Saved secrets to profile '{profileName}'.[/]");
+        console.MarkupLineInterpolated($"[green]Saved secrets to profile '{profileName}'.[/]");
         return 0;
     }
 }

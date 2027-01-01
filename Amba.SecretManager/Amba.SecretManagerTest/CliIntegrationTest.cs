@@ -108,6 +108,48 @@ public class CliIntegrationTest : IDisposable
     }
 
     [Fact]
+    public void InvalidProfileNames_AreRejectedBeforeChangingExistingProfiles()
+    {
+        var env = Path.Combine(_project.FullName, ".env");
+        File.WriteAllText(env, "ORIGINAL=1");
+        RunSuccessfully(_project, "save");
+        File.WriteAllText(env, "LOCAL=1");
+
+        string[] names = ["", " ", ".", "..", "test.", "test ", "sub/dir", @"sub\dir",
+            "C:profile", "NUL.txt", "com1", "one*two", Path.Combine(_root.FullName, "absolute")];
+        foreach (var name in names)
+        {
+            foreach (var command in new[] { "save", "load" })
+            {
+                var (exitCode, output) = Invoke(_project, command, name);
+                Assert.NotEqual(0, exitCode);
+                Assert.Contains("Invalid profile name", output);
+            }
+        }
+
+        Assert.Equal("LOCAL=1", File.ReadAllText(env));
+        Assert.Equal("ORIGINAL=1", File.ReadAllText(Path.Combine(_profiles, "myapp", ".env")));
+        Assert.Equal("myapp", RunSuccessfully(_project, "list"));
+    }
+
+    [Fact]
+    public void UnknownSaveOption_DoesNotReplaceDefaultProfile()
+    {
+        var (exitCode, _) = Invoke(_project, "save", "--typo");
+        Assert.NotEqual(0, exitCode);
+        Assert.False(Directory.Exists(_profiles));
+    }
+
+    [Fact]
+    public void ProfileNameWithSpacesAndBrackets_IsDisplayedLiterally()
+    {
+        const string profile = "demo [test]";
+        Assert.Contains(profile, RunSuccessfully(_project, "save", profile));
+        Assert.Equal(profile, RunSuccessfully(_project, "list"));
+        Assert.Contains(profile, RunSuccessfully(_project, "load", profile));
+    }
+
+    [Fact]
     public void UnknownCommand_ReturnsErrorWithoutCreatingProfiles()
     {
         var (exitCode, output) = Invoke(_project, "savve");

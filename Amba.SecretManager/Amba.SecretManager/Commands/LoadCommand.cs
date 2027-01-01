@@ -26,7 +26,7 @@ sealed class LoadCommand(DirectoryInfo directory, SecretStorageService service, 
 
         service.LoadSecrets(profileName, directory.FullName);
 
-        console.MarkupLine($"[green]Loaded secrets from profile '{profileName}'.[/]");
+        console.MarkupLineInterpolated($"[green]Loaded secrets from profile '{profileName}'.[/]");
         return 0;
     }
 }

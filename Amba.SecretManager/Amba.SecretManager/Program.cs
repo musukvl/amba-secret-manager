@@ -7,8 +7,18 @@ namespace Amba.SecretManager;
 
 internal static class Program
 {
-    private static int Main(string[] args) =>
-        Run(args, new DirectoryInfo(Environment.CurrentDirectory), new SecretStorageService(), AnsiConsole.Console);
+    private static int Main(string[] args)
+    {
+        try
+        {
+            return Run(args, new DirectoryInfo(Environment.CurrentDirectory), new SecretStorageService(), AnsiConsole.Console);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+    }
 
     internal static int Run(string[] args, DirectoryInfo directory, SecretStorageService storage, IAnsiConsole console)
     {
@@ -17,6 +27,7 @@ internal static class Program
         app.Configure(config =>
         {
             config.SetApplicationName("sm");
+            config.UseStrictParsing();
             config.ConfigureConsole(console);
             config.Settings.Registrar.RegisterInstance(directory);
             config.Settings.Registrar.RegisterInstance(storage);

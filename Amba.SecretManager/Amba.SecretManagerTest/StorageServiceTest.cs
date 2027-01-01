@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using Amba.SecretManager.SecretStorage;
 using Xunit;
@@ -54,6 +56,67 @@ public class StorageServiceTest : IDisposable
         var frontend = CreateDir(Path.Combine(_testRepoPath, "frontend"));
         WriteFile(Path.Combine(frontend, ".env"), "API_URL=http://localhost:5000");
         WriteFile(Path.Combine(frontend, "packages.json"), "{}");
+    }
+
+    [Fact]
+    public void SaveSecrets_RestrictsStorageAndNestedSecretsToCurrentUser()
+    {
+        _service.SaveSecrets("myapp", _testRepoPath);
+        var nestedFile = Path.Combine(_storagePath, "myapp", "backend", ".secrets", "nested", "deep.json");
+
+        if (OperatingSystem.IsWindows())
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            var root = new DirectoryInfo(_storagePath).GetAccessControl();
+            Assert.True(root.AreAccessRulesProtected);
+            foreach (var acl in new FileSystemSecurity[] { root, new FileInfo(nestedFile).GetAccessControl() })
+            {
+                var rules = acl.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>();
+                var rule = Assert.Single(rules);
+                Assert.Equal(identity.User, rule.IdentityReference);
+                Assert.Equal(AccessControlType.Allow, rule.AccessControlType);
+                Assert.Equal(FileSystemRights.FullControl, rule.FileSystemRights);
+            }
+            return;
+        }
+
+        var fileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        var directories = Directory.GetDirectories(_storagePath, "*", SearchOption.AllDirectories).Append(_storagePath);
+        foreach (var directory in directories)
+            Assert.Equal(fileMode | UnixFileMode.UserExecute, File.GetUnixFileMode(directory));
+        foreach (var file in Directory.GetFiles(_storagePath, "*", SearchOption.AllDirectories))
+            Assert.Equal(fileMode, File.GetUnixFileMode(file));
+    }
+
+    [Fact]
+    public void OverlappingProjectAndStorage_AreRejectedBeforeDeletingSecrets()
+    {
+        _service.SaveSecrets("myapp", _testRepoPath);
+        var profile = Path.Combine(_storagePath, "myapp");
+        Assert.Throws<IOException>(() => _service.SaveSecrets("myapp", profile));
+        Assert.Throws<IOException>(() => _service.LoadSecrets("myapp", _storagePath));
+        Assert.True(File.Exists(Path.Combine(profile, ".env")));
+
+        var storage = Path.Combine(_testRepoPath, ".secret-profiles");
+        var nested = new SecretStorageService(storage);
+        Assert.Throws<IOException>(() => nested.SaveSecrets("myapp", _testRepoPath));
+        Assert.False(Directory.Exists(storage));
+    }
+
+    [Fact]
+    public void LinkedProfileOrStorage_CannotRedirectSecretOperations()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        var link = Path.Combine(_storagePath, "linked");
+        Directory.CreateSymbolicLink(link, _testRepoPath);
+        Assert.Throws<IOException>(() => _service.SaveSecrets("linked", _testRepoPath));
+        Assert.Throws<IOException>(() => _service.LoadSecrets("linked", _testRepoPath));
+        var linkedStorage = new SecretStorageService(link);
+        Assert.Throws<IOException>(() => linkedStorage.SaveSecrets("myapp", _testRepoPath));
+        Assert.Throws<IOException>(() => linkedStorage.ListProfiles());
+        Assert.True(File.Exists(Path.Combine(_testRepoPath, ".env")));
     }
 
     [Fact]

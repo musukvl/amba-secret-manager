@@ -17,7 +17,7 @@ sealed class ListCommand(SecretStorageService service, IAnsiConsole console) : C
         }
 
         foreach (var profile in profiles)
-            console.MarkupLine($"  {profile}");
+            console.MarkupLineInterpolated($"  {profile}");
 
         return 0;
     }

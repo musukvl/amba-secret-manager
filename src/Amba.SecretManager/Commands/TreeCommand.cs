@@ -1,21 +1,44 @@
+using System.ComponentModel;
 using Amba.SecretManager.SecretStorage;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
 namespace Amba.SecretManager.Commands;
 
-sealed class ShowCommand(SecretStorageService service, DirectoryInfo directory, IAnsiConsole console)
-    : Command<ProfileSettings>
+sealed class TreeSettings : ProviderSettings
 {
-    public override int Execute(CommandContext context, ProfileSettings settings, CancellationToken cancellationToken)
+    [Description("Profile name. Omit to show every profile in the selected store.")]
+    [CommandArgument(0, "[profile-name]")]
+    public string? ProfileName { get; init; }
+}
+
+sealed class TreeCommand(Func<string?, SecretStorageService> openStorage, IAnsiConsole console)
+    : Command<TreeSettings>
+{
+    public override int Execute(CommandContext context, TreeSettings settings, CancellationToken cancellationToken)
     {
-        var profile = settings.ProfileName ?? directory.Name;
-        if (!service.ProfileExists(profile))
+        var service = openStorage(settings.Provider);
+        if (settings.ProfileName is { } profile)
         {
-            console.MarkupLine("[red]Profile not found[/]");
-            return 1;
+            if (!service.ProfileExists(profile))
+            {
+                console.MarkupLine("[red]Profile not found[/]");
+                return 1;
+            }
+            PrintTree(service, profile);
+            return 0;
         }
 
+        var profiles = service.ListProfiles().ToArray();
+        if (profiles.Length == 0)
+            console.WriteLine("No profiles saved.");
+        foreach (var name in profiles)
+            PrintTree(service, name);
+        return 0;
+    }
+
+    private void PrintTree(SecretStorageService service, string profile)
+    {
         var files = service.Describe(profile);
         var tree = new Tree(new Text(profile));
         var folders = new Dictionary<string, IHasTreeNodes>(StringComparer.Ordinal);
@@ -39,7 +62,6 @@ sealed class ShowCommand(SecretStorageService service, DirectoryInfo directory, 
         console.Write(tree);
         var size = files.Sum(f => f.Length);
         console.WriteLine($"{files.Count} {(files.Count == 1 ? "file" : "files")} · {size} {(size == 1 ? "byte" : "bytes")}");
-        return 0;
     }
 
     private static string Display(string name) =>

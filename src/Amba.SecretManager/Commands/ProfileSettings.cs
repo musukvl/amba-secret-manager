@@ -3,9 +3,9 @@ using Spectre.Console.Cli;
 
 namespace Amba.SecretManager.Commands;
 
-class ProfileSettings : CommandSettings
+class ProfileSettings : ProviderSettings
 {
-    [Description("Profile name (defaults to current directory name).")]
-    [CommandArgument(0, "[profile-name]")]
-    public string? ProfileName { get; init; }
+    [Description("Explicit profile name.")]
+    [CommandArgument(0, "<profile-name>")]
+    public required string ProfileName { get; init; }
 }

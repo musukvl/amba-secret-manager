@@ -8,7 +8,7 @@ public sealed class SqlCipherProfileStorageTest : IDisposable
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("AmbaSqlCipher_");
 
     [SqlCipherFact]
-    public void Show_MatchesDirectoryOutputRegardlessOfInsertionOrder()
+    public void Tree_MatchesDirectoryOutputRegardlessOfInsertionOrder()
     {
         var project = _root.CreateSubdirectory("demo");
         var directory = new DirectoryProfileStorage(Path.Combine(_root.FullName, "profiles"));
@@ -22,21 +22,21 @@ public sealed class SqlCipherProfileStorageTest : IDisposable
         directory.Save("demo", files);
         database.Save("demo", files.Reverse().ToArray());
 
-        var expected = Show(directory);
+        var expected = Tree(directory);
         Assert.Contains("3 files", expected);
         Assert.Contains("9 bytes", expected);
         Assert.DoesNotContain("HIDDEN", expected);
-        Assert.Equal(expected, Show(database));
+        Assert.Equal(expected, Tree(database));
         Assert.Empty(project.GetFileSystemInfos());
 
         directory.Save("demo", []);
         database.Save("demo", []);
-        Assert.Equal(Show(directory), Show(database));
+        Assert.Equal(Tree(directory), Tree(database));
 
-        string Show(IProfileStorage storage)
+        string Tree(IProfileStorage storage)
         {
             using var console = new TestConsole();
-            Assert.Equal(0, Program.Run(["show"], project, storage, console));
+            Assert.Equal(0, Program.Run(["tree"], project, new StorageConfiguration(_root.FullName), console, storage));
             return console.Output;
         }
     }
@@ -62,13 +62,13 @@ public sealed class SqlCipherProfileStorageTest : IDisposable
     }
 
     public void Dispose() => _root.Delete(true);
+}
 
-    private sealed class SqlCipherFactAttribute : FactAttribute
+internal sealed class SqlCipherFactAttribute : FactAttribute
+{
+    public SqlCipherFactAttribute()
     {
-        public SqlCipherFactAttribute()
-        {
-            if (!Directory.Exists(Path.Combine(AppContext.BaseDirectory, "runtimes")))
-                Skip = "Run scripts/build-sqlcipher.sh before building the tests.";
-        }
+        if (!Directory.Exists(Path.Combine(AppContext.BaseDirectory, "runtimes")))
+            Skip = "Run scripts/build-sqlcipher.sh before building the tests.";
     }
 }

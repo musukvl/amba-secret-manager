@@ -25,37 +25,56 @@ unset SM_PASSWORD SM_PROVIDER
 "$CLI" --help | grep 'amba-sm'
 mkdir -p api/.secrets/keys
 printf '\000\377\001' > "$WORK/key"
-export SM_PASSWORD="test-only 'pass;word"
 for provider in directory sqlcipher; do
-    export SM_PROVIDER="$provider"
+    "$CLI" init --provider "$provider"
+    "$CLI" config storage.provider | tr -d '\r' | grep -Fx "$provider"
     printf 'DEMO=original' > .env
     cp "$WORK/key" 'api/.secrets/keys/[test].bin'
     touch api/.secrets/empty
-    "$CLI" save
-    "$CLI" list | grep 'app'
+    "$CLI" create logbook-dev
+    printf 'sample-value\n' | "$CLI" set logbook-dev/backend/.env:API_TOKEN --stdin
+    "$CLI" ls logbook-dev/backend/.env | tr -d '\r' | grep -Fx API_TOKEN
+    "$CLI" get logbook-dev/backend/.env:API_TOKEN | tr -d '\r' | grep -Fxq sample-value
+    "$CLI" save app
+    "$CLI" diff app | grep 'No changes'
+    "$CLI" init --provider "$provider"
+    "$CLI" ls | grep 'app'
     printf 'DEMO=changed' > .env
     rm 'api/.secrets/keys/[test].bin'
-    "$CLI" show > "$WORK/$provider.txt"
+    "$CLI" diff app | grep -F "~ DEMO"
+    "$CLI" tree app > "$WORK/$provider.txt"
     grep -F '[test].bin' "$WORK/$provider.txt"
     grep -F '16 bytes' "$WORK/$provider.txt"
     if grep -Fq 'DEMO=' "$WORK/$provider.txt"; then exit 1; fi
     test "$(cat .env)" = 'DEMO=changed'
     test ! -f 'api/.secrets/keys/[test].bin'
-    "$CLI" load
+    "$CLI" load app
     test "$(cat .env)" = 'DEMO=original'
     cmp "$WORK/key" 'api/.secrets/keys/[test].bin'
 done
 cmp "$WORK/directory.txt" "$WORK/sqlcipher.txt"
 
-DB="$WORK/home/.secret-profiles.db"
+DB="$WORK/home/.amba-secret-manager/profiles.db"
+test ! -e "$WORK/home/.secret-profiles.db"
+test ! -e "$WORK/home/.secret-profiles"
 test -s "$DB"
 if grep -aEq 'SQLite format 3|DEMO=original' "$DB"; then exit 1; fi
-if SM_PASSWORD=wrong "$CLI" save > "$WORK/error" 2>&1; then exit 1; fi
+if SM_PASSWORD=wrong "$CLI" save app > "$WORK/error" 2>&1; then exit 1; fi
 grep -q SM_PASSWORD "$WORK/error"
-"$CLI" show app > "$WORK/after.txt"
+"$CLI" tree app > "$WORK/after.txt"
 cmp "$WORK/directory.txt" "$WORK/after.txt"
 rm .env
-"$CLI" save
-"$CLI" show | grep '2 files'
-SM_PROVIDER=directory "$CLI" show | grep '3 files'
+"$CLI" save app
+"$CLI" tree | grep '2 files'
+"$CLI" tree --provider directory | grep '3 files'
+"$CLI" config --list | tr -d '\r' | grep -Fx 'storage.provider=sqlcipher'
+"$CLI" backup --include-config
+BACKUPS=("$WORK"/home/.amba-secret-manager/backups/sqlcipher-*)
+test "${#BACKUPS[@]}" -eq 1
+BACKUP="${BACKUPS[0]}"
+if command -v cygpath >/dev/null; then BACKUP="$(cygpath -w "$BACKUP")"; fi
+AMBA_SM_HOME="$BACKUP" "$CLI" tree | grep '2 files'
+"$CLI" convert --from directory --to sqlcipher --force
+"$CLI" tree | grep '3 files'
+AMBA_SM_HOME="$BACKUP" "$CLI" tree | grep '2 files'
 echo "==> Package verified."

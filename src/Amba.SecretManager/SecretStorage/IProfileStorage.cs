@@ -6,8 +6,12 @@ public interface IProfileStorage
     string? LocalPath => null;
 
     // Consume the streams before returning. A failed copy must preserve the previous profile.
+    void CreateProfile(string profile);
     void Save(string profile, IReadOnlyList<SecretFile> files);
     IReadOnlyList<SecretFile> Load(string profile);
+    IReadOnlyList<SecretFile> ReadProfile(string profile) => Load(profile);
+    byte[]? ReadFile(string profile, string path);
+    void WriteFile(string profile, string path, byte[]? original, byte[] replacement);
     IReadOnlyList<ProfileEntry> Describe(string profile);
     bool Exists(string profile);
     IEnumerable<string> ListProfiles();

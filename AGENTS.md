@@ -6,34 +6,26 @@ The main idea is to save secret files like .env into a user catalog.
 
 # Terminology
 - **Secret files** — all `*.env` files (e.g. `.env`, `production.env`, `local.env`) and all files/subdirectories inside `.secrets/` directories (recursively)
-- **Profile** — a named set of secret files stored under `~/.secret-profiles/<profile-name>/`
-- **Profile name** — defaults to the current directory name; can be overridden by passing a name argument
+- **Profile** — a named set of secret files in the selected directory or SQLCipher store.
+- **Profile name** — always explicit. Never infer it from the current directory or a previous command.
 
 # Main Functions
 
-## Save profile — `amba-sm save [profile-name] [--force]`
-- Traverse all subfolders of the current directory, searching for `*.env` files and `.secrets/` directories
-- `.secrets/` directories are copied recursively (all nested subdirectories and files)
-- Stage the entire replacement before moving the old profile. Roll back if the new directory cannot be moved into place.
+## Save profile — `amba-sm save <profile-name> [--force]`
+- Scan the current directory recursively for `*.env` files and all files under `.secrets/`, preserving relative paths.
+- Stage the entire replacement before moving the old profile. Roll back if the new directory cannot be moved into place. Use a transaction for SQLCipher.
 - An empty save requires `--force`. Never follow links when copying secrets.
-- Copy secrets into `~/.secret-profiles/<profile>/`, preserving the relative folder structure
-- No confirmation prompt — just save
-- Profile name defaults to the current folder name if not provided
-- Example: `amba-sm save` in `~/dev/myapp` → saves to `~/.secret-profiles/myapp/`
-- Example: `amba-sm save prod` in `~/dev/myapp` → saves to `~/.secret-profiles/prod/`
+- Save without prompting. `amba-sm diff <profile-name>` previews changes without printing secret values.
 
-## Load profile — `amba-sm load [profile-name]`
-- Copy all files except internal metadata from `~/.secret-profiles/<profile>/` back into the current directory, preserving folder structure
-- All existing secret files in the destination are overwritten
-- Profile name defaults to the current folder name if not provided
-- If the profile does not exist, exit with error: "Profile not found"
-- Example: `amba-sm load` in `~/dev/myapp` → loads from `~/.secret-profiles/myapp/`
-- Example: `amba-sm load prod` in `~/dev/myapp` → loads from `~/.secret-profiles/prod/`
+## Load profile — `amba-sm load <profile-name>`
+- Restore all files except internal metadata from the named profile into the current directory, preserving folder structure and overwriting matching files.
+- If the profile does not exist, exit with error "Profile not found".
 
-## List profiles — `amba-sm list`
-- List all profile names stored in `~/.secret-profiles/` (exclude internal working directories and links)
-- If no profiles exist, show a message indicating none are saved
-
+## Browse and edit profiles
+- `amba-sm ls` lists profiles, excluding internal working directories and links. With a path, list direct children or env key names.
+- `amba-sm tree [profile-name]` shows the tree for one or all profiles. Neither command reveals values.
+- `amba-sm create <profile-name>` creates an empty profile without overwriting an existing one.
+- `amba-sm get <profile/path.env:KEY>` reads a stored value. `set` creates missing profiles, folders, files and keys without touching the checkout.
 
 ## General Rules
 - Read and understand existing code before making changes

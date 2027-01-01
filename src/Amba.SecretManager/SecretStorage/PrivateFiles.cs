@@ -112,7 +112,7 @@ internal static class PrivateFiles
         return new SecretFile(relative, IsExecutable(path), () => File.OpenRead(ResolvePath(root, relative)));
     }
 
-    public static void Restore(SecretFile file, string destination)
+    public static void Restore(SecretFile file, string destination, bool overwrite = true)
     {
         var directory = Path.GetDirectoryName(destination)!;
         EnsureDirectory(directory);
@@ -124,7 +124,7 @@ internal static class PrivateFiles
             using (output)
                 input.CopyTo(output);
             Restrict(temporary, file.Executable);
-            File.Move(temporary, destination, overwrite: true);
+            File.Move(temporary, destination, overwrite);
         }
         finally
         {

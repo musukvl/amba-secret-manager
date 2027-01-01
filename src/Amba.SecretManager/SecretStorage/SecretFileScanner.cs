@@ -10,7 +10,7 @@ internal static class SecretFileScanner
         foreach (var entry in directory.EnumerateFileSystemInfos())
         {
             var secretDirectory = entry.Name.Equals(".secrets", comparison);
-            var secretFile = entry.Name.EndsWith(".env", comparison);
+            var secretFile = ProfilePath.IsEnv(entry.Name);
             if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
             {
                 if (allFiles || secretDirectory || secretFile)

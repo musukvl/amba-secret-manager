@@ -8,19 +8,7 @@ public sealed class DirectoryProfileStorage(string storageRootDirectory) : IProf
 
     public string LocalPath { get; } = Path.GetFullPath(storageRootDirectory);
 
-    public DirectoryProfileStorage() : this(GetStorageRoot(Environment.GetEnvironmentVariable("AMBA_SM_HOME"))) { }
-
-    internal static string GetStorageRoot(string? configuredHome)
-    {
-        var home = configuredHome ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-
-        if (!Path.IsPathFullyQualified(home) || !Directory.Exists(home) || new DirectoryInfo(home).Parent is null)
-            throw new InvalidOperationException("Cannot determine a valid home directory. Set AMBA_SM_HOME to an existing absolute directory.");
-
-        var fullHome = Path.TrimEndingDirectorySeparator(Path.GetFullPath(home));
-        PrivateFiles.RejectLink(fullHome);
-        return Path.Combine(fullHome, ".secret-profiles");
-    }
+    public DirectoryProfileStorage() : this(new StorageConfiguration(Environment.GetEnvironmentVariable("AMBA_SM_HOME")).ProfilesPath) { }
 
     private string GetProfilePath(string profile)
     {
@@ -29,6 +17,12 @@ public sealed class DirectoryProfileStorage(string storageRootDirectory) : IProf
         var path = Path.Combine(LocalPath, profile);
         PrivateFiles.RejectLink(path);
         return path;
+    }
+
+    public void CreateProfile(string profile)
+    {
+        ProfileName.Validate(profile);
+        Import([profile], _ => [], overwrite: false);
     }
 
     public void Save(string profile, IReadOnlyList<SecretFile> files)
@@ -49,7 +43,7 @@ public sealed class DirectoryProfileStorage(string storageRootDirectory) : IProf
                 using var output = PrivateFiles.Create(destination);
                 input.CopyTo(output);
                 if (file.Executable)
-                    executables.Add(file.RelativePath);
+                    executables.Add(Path.GetRelativePath(staging, destination));
             }
 
             if (executables.Count > 0)
@@ -64,6 +58,36 @@ public sealed class DirectoryProfileStorage(string storageRootDirectory) : IProf
         {
             if (Directory.Exists(staging))
                 Directory.Delete(staging, recursive: true);
+        }
+    }
+
+    internal void Import(string[] profiles, Func<string, IReadOnlyList<SecretFile>> load, bool overwrite)
+    {
+        PrivateFiles.EnsureDirectory(LocalPath, restrictExisting: true);
+        var staging = new DirectoryProfileStorage(Path.Combine(LocalPath, $"{ProfileName.WorkPrefix}import-{Guid.NewGuid():N}"));
+        try
+        {
+            foreach (var profile in profiles)
+            {
+                if (staging.Exists(profile) || File.Exists(GetProfilePath(profile)))
+                    throw new IOException($"Profile name conflicts with another path: '{profile}'.");
+                staging.Save(profile, load(profile));
+            }
+
+            foreach (var profile in profiles)
+            {
+                var staged = staging.GetProfilePath(profile);
+                var target = GetProfilePath(profile);
+                if (overwrite)
+                    ReplaceProfile(staged, target);
+                else
+                    Directory.Move(staged, target);
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(staging.LocalPath))
+                Directory.Delete(staging.LocalPath, recursive: true);
         }
     }
 
@@ -104,21 +128,29 @@ public sealed class DirectoryProfileStorage(string storageRootDirectory) : IProf
         }
     }
 
-    public IReadOnlyList<SecretFile> Load(string profile)
+    public IReadOnlyList<SecretFile> Load(string profile) => ReadProfile(profile, restrict: true);
+
+    public IReadOnlyList<SecretFile> ReadProfile(string profile) => ReadProfile(profile, restrict: false);
+
+    private IReadOnlyList<SecretFile> ReadProfile(string profile, bool restrict)
     {
         var profilePath = GetProfilePath(profile);
         if (!Directory.Exists(profilePath))
             throw new DirectoryNotFoundException("Profile not found");
 
-        PrivateFiles.EnsureDirectory(LocalPath, restrictExisting: true);
-        PrivateFiles.EnsureDirectory(profilePath, restrictExisting: true);
+        if (restrict)
+        {
+            PrivateFiles.EnsureDirectory(LocalPath, restrictExisting: true);
+            PrivateFiles.EnsureDirectory(profilePath, restrictExisting: true);
+        }
 
         var executables = new HashSet<string>();
         var files = new List<SecretFile>();
-        foreach (var path in ReadProfileFiles(new DirectoryInfo(profilePath), restrict: true))
+        foreach (var path in ReadProfileFiles(new DirectoryInfo(profilePath), restrict))
         {
             var file = PrivateFiles.Describe(profilePath, path);
-            PrivateFiles.Restrict(path, file.Executable);
+            if (restrict)
+                PrivateFiles.Restrict(path, file.Executable);
             if (file.RelativePath == Executables)
             {
                 using var metadata = file.OpenRead();
@@ -134,6 +166,27 @@ public sealed class DirectoryProfileStorage(string storageRootDirectory) : IProf
                 files[i] = files[i] with { Executable = true };
         }
         return files;
+    }
+
+    public byte[]? ReadFile(string profile, string path)
+    {
+        var file = PrivateFiles.ResolvePath(GetProfilePath(profile), path);
+        return File.Exists(file) ? File.ReadAllBytes(file) : null;
+    }
+
+    public void WriteFile(string profile, string path, byte[]? original, byte[] replacement)
+    {
+        var root = GetProfilePath(profile);
+        var destination = PrivateFiles.ResolvePath(root, path);
+        if (original is not null && !File.ReadAllBytes(destination).AsSpan().SequenceEqual(original))
+            throw new IOException("The stored file changed. Retry the edit.");
+
+        var executable = original is not null && PrivateFiles.Describe(root, destination).Executable;
+        var file = new SecretFile(path, executable, () => new MemoryStream(replacement, writable: false));
+        if (original is null && !Directory.Exists(root))
+            Import([profile], _ => [file], overwrite: false);
+        else
+            PrivateFiles.Restore(file, destination, overwrite: original is not null);
     }
 
     public IReadOnlyList<ProfileEntry> Describe(string profile)

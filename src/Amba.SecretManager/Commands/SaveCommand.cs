@@ -12,13 +12,13 @@ class SaveSettings : ProfileSettings
     public bool Force { get; init; }
 }
 
-sealed class SaveCommand(DirectoryInfo directory, SecretStorageService service, IAnsiConsole console) : Command<SaveSettings>
+sealed class SaveCommand(DirectoryInfo directory, Func<string?, SecretStorageService> openStorage, IAnsiConsole console) : Command<SaveSettings>
 {
     public override int Execute(CommandContext context, SaveSettings settings, CancellationToken cancellationToken)
     {
-        var profileName = settings.ProfileName ?? directory.Name;
+        var profileName = settings.ProfileName;
 
-        service.SaveSecrets(profileName, directory.FullName, settings.Force);
+        openStorage(settings.Provider).SaveSecrets(profileName, directory.FullName, settings.Force);
 
         console.MarkupLineInterpolated($"[green]Saved secrets to profile '{profileName}'.[/]");
         return 0;

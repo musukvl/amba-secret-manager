@@ -60,6 +60,25 @@ public class StorageServiceTest : IDisposable
     }
 
     [Fact]
+    public void KeyAccess_RejectsLinkedFilesAndParentDirectories()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        _service.CreateProfile("demo");
+        var root = Path.Combine(_storagePath, "demo");
+        var target = Path.Combine(_testRepoPath, ".env");
+        File.CreateSymbolicLink(Path.Combine(root, ".env"), target);
+        Directory.CreateSymbolicLink(Path.Combine(root, "sub"), _testRepoPath);
+        foreach (var address in new[] { "demo/.env:APP_ENV", "demo/sub/.env:APP_ENV" })
+        {
+            Assert.Throws<IOException>(() => _service.GetValue(address));
+            Assert.Throws<IOException>(() => _service.SetValue(address, () => "changed"));
+        }
+        Assert.Equal("APP_ENV=development\nDEBUG=true", File.ReadAllText(target));
+    }
+
+    [Fact]
     public void SaveSecrets_RestrictsStorageAndNestedSecretsToCurrentUser()
     {
         _service.SaveSecrets("myapp", _testRepoPath);
@@ -139,7 +158,7 @@ public class StorageServiceTest : IDisposable
         else
             Directory.CreateSymbolicLink(link, Path.Combine(_testRepoPath, "backend"));
 
-        Assert.Throws<IOException>(() => DirectoryProfileStorage.GetStorageRoot(link));
+        Assert.Throws<IOException>(() => new StorageConfiguration(link));
         Assert.Throws<IOException>(() => _service.LoadSecrets("prod", _testRepoPath));
         Assert.Equal("DB_HOST=localhost", File.ReadAllText(Path.Combine(_testRepoPath, "backend", ".env")));
     }

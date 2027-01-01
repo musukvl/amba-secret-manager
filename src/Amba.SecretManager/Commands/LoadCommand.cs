@@ -4,11 +4,12 @@ using Amba.SecretManager.SecretStorage;
 
 namespace Amba.SecretManager.Commands;
 
-sealed class LoadCommand(DirectoryInfo directory, SecretStorageService service, IAnsiConsole console) : Command<ProfileSettings>
+sealed class LoadCommand(DirectoryInfo directory, Func<string?, SecretStorageService> openStorage, IAnsiConsole console) : Command<ProfileSettings>
 {
     public override int Execute(CommandContext context, ProfileSettings settings, CancellationToken cancellationToken)
     {
-        var profileName = settings.ProfileName ?? directory.Name;
+        var service = openStorage(settings.Provider);
+        var profileName = settings.ProfileName;
 
         if (!service.ProfileExists(profileName))
         {

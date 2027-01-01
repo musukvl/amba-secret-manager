@@ -101,9 +101,15 @@ Non-secret files (source code, configs, etc.) are never touched.
 
 ## Building from source
 
+Run the following commands from the repository root with the .NET 11 SDK and Bash
+(Git Bash on Windows). GitHub Actions runs the same build and tests on Linux,
+Windows and macOS for pushes and pull requests. Tests use temporary directories
+and require no credentials. Release binaries are written to
+`Amba.SecretManager/Amba.SecretManager/bin/Release/net11.0/`.
+
 ```bash
 # Build and run tests
-./scripts/build.sh
+bash scripts/build.sh Release
 
 # Create NuGet package
 ./scripts/pack.sh 1.0.0

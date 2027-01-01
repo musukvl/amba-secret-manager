@@ -17,8 +17,7 @@ fi
 VERSION="$1"
 OUTPUT_DIR="artifacts"
 
-bash scripts/build.sh Release
-bash scripts/pack.sh "$VERSION" Release
+bash scripts/verify.sh "$VERSION"
 
 PACKAGE="$OUTPUT_DIR/Amba.SecretManager.${VERSION}.nupkg"
 

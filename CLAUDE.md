@@ -14,33 +14,29 @@
 
 ## Project Structure
 ```
-Amba.SecretManager/
-├── Amba.SecretManager/          # Main application
-│   ├── Program.cs               # Entry point, CLI setup
-│   ├── Commands/
-│   │   ├── SaveCommand.cs       # Save secrets to user storage
-│   │   └── LoadCommand.cs       # Load secrets back to project
-│   └── SecretStorage/
-│       └── StorageService.cs    # Core secret file operations
-├── Amba.SecretManagerTest/      # xUnit tests
-│   └── StorageServiceTest.cs
-└── Amba.SecretManager.sln
+Amba.SecretManager.slnx
+src/Amba.SecretManager/
+├── Program.cs
+├── Commands/
+└── SecretStorage/
+tests/Amba.SecretManager.Tests/
+scripts/verify.sh
 ```
 
 ## Commands
 ```bash
 # Build
-dotnet build Amba.SecretManager/Amba.SecretManager.sln
+dotnet build Amba.SecretManager.slnx
 
 # Run tests
-dotnet test Amba.SecretManager/Amba.SecretManager.sln
+dotnet test Amba.SecretManager.slnx
 
 # Run the tool
-dotnet run --project Amba.SecretManager/Amba.SecretManager
+dotnet run --project src/Amba.SecretManager
 ```
 
 ## Guidelines
 - Use latest .NET version
 - Follow existing code patterns with Spectre.Console.Cli for commands
-- Always verify changes build: `dotnet build Amba.SecretManager/Amba.SecretManager.sln`
+- Always verify changes build: `dotnet build Amba.SecretManager.slnx`
 - Follow instructions in AGENTS.md

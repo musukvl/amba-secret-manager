@@ -1,10 +1,11 @@
+using System.Diagnostics;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using Amba.SecretManager.SecretStorage;
 using Xunit;
 
-namespace Amba.SecretManagerTest;
+namespace Amba.SecretManager.Tests;
 
 public class StorageServiceTest : IDisposable
 {
@@ -117,6 +118,167 @@ public class StorageServiceTest : IDisposable
         Assert.Throws<IOException>(() => linkedStorage.SaveSecrets("myapp", _testRepoPath));
         Assert.Throws<IOException>(() => linkedStorage.ListProfiles());
         Assert.True(File.Exists(Path.Combine(_testRepoPath, ".env")));
+    }
+
+    [Fact]
+    public async Task DirectoryLink_CannotRedirectLoadOrActAsHome()
+    {
+        _service.SaveSecrets("prod", _testRepoPath);
+        var link = Path.Combine(_testRepoPath, "frontend");
+        Directory.Delete(link, recursive: true);
+        if (OperatingSystem.IsWindows())
+        {
+            using var command = Process.Start(new ProcessStartInfo("cmd.exe", "/d /c mklink /J frontend backend")
+            {
+                WorkingDirectory = _testRepoPath,
+                UseShellExecute = false
+            })!;
+            await command.WaitForExitAsync();
+            Assert.Equal(0, command.ExitCode);
+        }
+        else
+            Directory.CreateSymbolicLink(link, Path.Combine(_testRepoPath, "backend"));
+
+        Assert.Throws<IOException>(() => SecretStorageService.GetStorageRoot(link));
+        Assert.Throws<IOException>(() => _service.LoadSecrets("prod", _testRepoPath));
+        Assert.Equal("DB_HOST=localhost", File.ReadAllText(Path.Combine(_testRepoPath, "backend", ".env")));
+    }
+
+    [Fact]
+    public void InternalDirectories_CannotBeListedLoadedOrReplacedAsProfiles()
+    {
+        const string backup = ".amba-sm-old-backup";
+        var directory = Directory.CreateDirectory(Path.Combine(_storagePath, backup));
+        var file = Path.Combine(directory.FullName, ".env");
+        File.WriteAllText(file, "backup");
+        Directory.CreateDirectory(Path.Combine(_storagePath, ".amba-sm-new-staging"));
+
+        Assert.Empty(_service.ListProfiles());
+        Assert.Throws<ArgumentException>(() => _service.SaveSecrets(backup, _testRepoPath, force: true));
+        Assert.Throws<ArgumentException>(() => _service.LoadSecrets(backup, _testRepoPath));
+        Assert.Equal("backup", File.ReadAllText(file));
+    }
+
+    [Fact]
+    public void FailedSave_PreservesCompletePreviousProfileAndCleansStaging()
+    {
+        _service.SaveSecrets("prod", _testRepoPath);
+        File.WriteAllText(Path.Combine(_testRepoPath, ".env"), "changed");
+        var locked = Path.Combine(_testRepoPath, "backend", ".secrets", "nested", "deep.json");
+        using (File.Open(locked, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.ThrowsAny<IOException>(() => _service.SaveSecrets("prod", _testRepoPath, force: true));
+
+        Assert.Single(Directory.GetDirectories(_storagePath));
+        _service.LoadSecrets("prod", _testRepoPath);
+        Assert.Equal("APP_ENV=development\nDEBUG=true", File.ReadAllText(Path.Combine(_testRepoPath, ".env")));
+        Assert.Equal("{\"deep\":true}", File.ReadAllText(locked));
+    }
+
+    [Fact]
+    public void FailedProfileMove_RollsBackToOriginalDirectory()
+    {
+        _service.SaveSecrets("prod", _testRepoPath);
+        var profile = Path.Combine(_storagePath, "prod");
+        var missing = Path.Combine(_storagePath, "missing");
+
+        Assert.ThrowsAny<IOException>(() => SecretStorageService.ReplaceProfile(missing, profile));
+
+        Assert.Single(Directory.GetDirectories(_storagePath));
+        Assert.True(File.Exists(Path.Combine(profile, ".env")));
+    }
+
+    [Fact]
+    public void LoadSecrets_RestrictsBothLegacyAndRestoredFiles()
+    {
+        var profile = Directory.CreateDirectory(Path.Combine(_storagePath, "legacy"));
+        var original = Path.Combine(profile.FullName, ".env");
+        var restored = Path.Combine(_testRepoPath, ".env");
+        File.WriteAllText(original, "DEMO=value");
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(original, UnixFileMode.UserRead | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+
+        _service.LoadSecrets("legacy", _testRepoPath);
+        Assert.Equal("DEMO=value", File.ReadAllText(restored));
+        foreach (var file in new[] { original, restored })
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                using var identity = WindowsIdentity.GetCurrent();
+                var acl = new FileInfo(file).GetAccessControl();
+                Assert.True(acl.AreAccessRulesProtected);
+                var rules = acl.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>();
+                Assert.Equal(identity.User, Assert.Single(rules).IdentityReference);
+            }
+            else
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
+        }
+    }
+
+    [Fact]
+    public void ExecutableSecret_RestoresOnlyOwnerExecuteAndKeepsStoredFilePrivate()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        var script = Path.Combine(_testRepoPath, "backend", ".secrets", "helper.sh");
+        File.WriteAllText(script, "test");
+        var mode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        File.SetUnixFileMode(script, mode | UnixFileMode.UserExecute | UnixFileMode.OtherExecute);
+        _service.SaveSecrets("prod", _testRepoPath);
+        var copy = Path.Combine(_storagePath, "prod", "backend", ".secrets", "helper.sh");
+        Assert.Equal(mode, File.GetUnixFileMode(copy));
+        File.Delete(script);
+
+        _service.LoadSecrets("prod", _testRepoPath);
+        Assert.Equal(mode | UnixFileMode.UserExecute, File.GetUnixFileMode(script));
+        Assert.Empty(Directory.GetFiles(_testRepoPath, ".amba-sm-*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void SaveSecrets_DoesNotFollowLinkedDirectoriesOrSecretFiles()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        Directory.CreateSymbolicLink(Path.Combine(_testRepoPath, "loop"), _testRepoPath);
+        _service.SaveSecrets("prod", _testRepoPath);
+        Assert.False(Directory.Exists(Path.Combine(_storagePath, "prod", "loop")));
+        var link = Path.Combine(_testRepoPath, "backend", ".secrets", "linked");
+        Directory.CreateSymbolicLink(link, _storagePath);
+        Assert.Throws<IOException>(() => _service.SaveSecrets("prod", _testRepoPath));
+        Directory.Delete(link);
+        File.CreateSymbolicLink(Path.Combine(_testRepoPath, "broken.env"), Path.Combine(_testRepoPath, "missing"));
+        Assert.Throws<IOException>(() => _service.SaveSecrets("prod", _testRepoPath));
+        Assert.True(File.Exists(Path.Combine(_storagePath, "prod", ".env")));
+    }
+
+    [Fact]
+    public void LoadSecrets_RejectsLinkedFilesAndParentsBeforeOverwritingAnything()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        _service.SaveSecrets("prod", _testRepoPath);
+        var local = Path.Combine(_testRepoPath, ".env");
+        File.WriteAllText(local, "local");
+        var frontend = Path.Combine(_testRepoPath, "frontend");
+        var outside = Directory.CreateDirectory(Path.Combine(_storagePath, "other"));
+        var other = Path.Combine(outside.FullName, ".env");
+        File.WriteAllText(other, "untouched");
+        Directory.Delete(frontend, true);
+        Directory.CreateSymbolicLink(frontend, outside.FullName);
+        Assert.Throws<IOException>(() => _service.LoadSecrets("prod", _testRepoPath));
+        Directory.Delete(frontend);
+
+        var linked = Path.Combine(Directory.CreateDirectory(frontend).FullName, ".env");
+        File.CreateSymbolicLink(linked, other);
+        Assert.Throws<IOException>(() => _service.LoadSecrets("prod", _testRepoPath));
+        File.Delete(linked);
+
+        File.CreateSymbolicLink(Path.Combine(_storagePath, "prod", "backend", "linked.env"), other);
+        Assert.Throws<IOException>(() => _service.LoadSecrets("prod", _testRepoPath));
+        Assert.Equal("untouched", File.ReadAllText(other));
+        Assert.Equal("local", File.ReadAllText(local));
     }
 
     [Fact]

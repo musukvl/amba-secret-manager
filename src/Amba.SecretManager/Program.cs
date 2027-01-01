@@ -13,7 +13,7 @@ internal static class Program
         {
             return Run(args, new DirectoryInfo(Environment.CurrentDirectory), new SecretStorageService(), AnsiConsole.Console);
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine(ex.Message);
             return 1;
@@ -22,11 +22,17 @@ internal static class Program
 
     internal static int Run(string[] args, DirectoryInfo directory, SecretStorageService storage, IAnsiConsole console)
     {
+        if (args.Contains("--"))
+        {
+            console.MarkupLine("[red]Unexpected '--'. Pass the profile name directly after the command.[/]");
+            return 1;
+        }
+
         var app = new CommandApp();
 
         app.Configure(config =>
         {
-            config.SetApplicationName("sm");
+            config.SetApplicationName("amba-sm");
             config.UseStrictParsing();
             config.ConfigureConsole(console);
             config.Settings.Registrar.RegisterInstance(directory);

@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Amba.SecretManager.SecretStorage;
 
-namespace Amba.SecretManagerTest;
+namespace Amba.SecretManager.Tests;
 
 public class HomeDirectoryTest : IDisposable
 {

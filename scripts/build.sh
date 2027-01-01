@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SOLUTION="Amba.SecretManager/Amba.SecretManager.sln"
+SOLUTION="Amba.SecretManager.slnx"
 CONFIGURATION="${1:-Release}"
 
 echo "==> Restoring..."

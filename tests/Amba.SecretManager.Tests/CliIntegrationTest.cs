@@ -1,8 +1,7 @@
-using Amba.SecretManager;
 using Amba.SecretManager.SecretStorage;
 using Spectre.Console.Testing;
 
-namespace Amba.SecretManagerTest;
+namespace Amba.SecretManager.Tests;
 
 public class CliIntegrationTest : IDisposable
 {
@@ -14,6 +13,13 @@ public class CliIntegrationTest : IDisposable
     {
         _project = _root.CreateSubdirectory("myapp");
         _profiles = Path.Combine(_root.FullName, ".secret-profiles");
+    }
+
+    [Fact]
+    public void Help_ShowsInstalledCommandName()
+    {
+        Assert.Contains("amba-sm ", RunSuccessfully(_project, "--help"));
+        Assert.Contains("amba-sm save", RunSuccessfully(_project, "save", "--help"));
     }
 
     [Fact]
@@ -133,6 +139,47 @@ public class CliIntegrationTest : IDisposable
     }
 
     [Fact]
+    public void EmptySave_RequiresForceAndKeepsExistingProfileOnFailure()
+    {
+        var env = Path.Combine(_project.FullName, ".env");
+        var first = Invoke(_project, "save");
+        Assert.NotEqual(0, first.ExitCode);
+        Assert.Equal("No profiles saved.", RunSuccessfully(_project, "list"));
+        File.WriteAllText(env, "ORIGINAL=1");
+        RunSuccessfully(_project, "save", "prod");
+        File.Delete(env);
+
+        var failed = Invoke(_project, "save", "prod");
+        Assert.NotEqual(0, failed.ExitCode);
+        Assert.Contains("--force", failed.Output);
+        Assert.Equal("ORIGINAL=1", File.ReadAllText(Path.Combine(_profiles, "prod", ".env")));
+
+        RunSuccessfully(_project, "save", "prod", "--force");
+        Assert.Equal("prod", RunSuccessfully(_project, "list"));
+        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(_profiles, "prod")));
+    }
+
+    [Theory]
+    [InlineData("save")]
+    [InlineData("load")]
+    [InlineData("list")]
+    public void UnexpectedArgumentsAfterSeparator_CannotSelectDefaultProfile(string command)
+    {
+        var env = Path.Combine(_project.FullName, ".env");
+        File.WriteAllText(env, "ORIGINAL=1");
+        RunSuccessfully(_project, "save");
+        File.WriteAllText(env, "LOCAL=1");
+
+        var (exitCode, output) = Invoke(_project, command, "--", "prod");
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("--", output);
+        Assert.Equal("LOCAL=1", File.ReadAllText(env));
+        Assert.Equal("ORIGINAL=1", File.ReadAllText(Path.Combine(_profiles, "myapp", ".env")));
+        Assert.Equal("myapp", RunSuccessfully(_project, "list"));
+    }
+
+    [Fact]
     public void UnknownSaveOption_DoesNotReplaceDefaultProfile()
     {
         var (exitCode, _) = Invoke(_project, "save", "--typo");
@@ -144,6 +191,7 @@ public class CliIntegrationTest : IDisposable
     public void ProfileNameWithSpacesAndBrackets_IsDisplayedLiterally()
     {
         const string profile = "demo [test]";
+        File.WriteAllText(Path.Combine(_project.FullName, ".env"), "DEMO=ok");
         Assert.Contains(profile, RunSuccessfully(_project, "save", profile));
         Assert.Equal(profile, RunSuccessfully(_project, "list"));
         Assert.Contains(profile, RunSuccessfully(_project, "load", profile));

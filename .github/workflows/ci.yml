@@ -19,5 +19,5 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '11.0.x'
-      - run: bash scripts/build.sh Release
+      - run: bash scripts/verify.sh
         shell: bash

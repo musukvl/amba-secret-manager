@@ -1,5 +1,14 @@
 # Release Notes
 
+## v2.0.0 — Unreleased
+
+- Requires .NET 11. Replace `sm` with `amba-sm` in commands and scripts.
+- Back up old profiles before upgrading. Rename directories with unsupported names, such as `build:dev`, to a single portable name such as `build-dev`. The `.amba-sm-` prefix is reserved.
+- Use `SM_HOME` to select an existing absolute home directory. Storage lives in its `.secret-profiles` subdirectory.
+- Save prepares a complete replacement before moving the old profile. Empty saves require `--force`. Unexpected arguments after `--` are rejected.
+- The CLI checks for links, restricts permissions on stored and restored files, and preserves owner execute permission on Unix.
+- CI tests the installed package on Linux, macOS and Windows.
+
 ## v1.0.1 — 2026-03-21
 
 Initial public release of Amba Secret Manager as a .NET global tool.

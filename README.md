@@ -119,9 +119,9 @@ SQLCipher creates the database on the first save. An invalid provider, missing
 password or incorrect key causes an error without falling back to plaintext.
 Restored project files are always plaintext.
 
-Set `SM_HOME` to an existing, absolute directory to use a different home. For example,
-`SM_HOME=/mnt/private amba-sm save demo` saves to `/mnt/private/.secret-profiles/demo`.
-In PowerShell, use `$env:SM_HOME = 'D:\Private'` before running `amba-sm`. Use the same
+Set `AMBA_SM_HOME` to an existing, absolute directory to use a different home. For example,
+`AMBA_SM_HOME=/mnt/private amba-sm save demo` saves to `/mnt/private/.secret-profiles/demo`.
+In PowerShell, use `$env:AMBA_SM_HOME = 'D:\Private'` before running `amba-sm`. Use the same
 setting for `save`, `load`, `list` and `show`. Changing it leaves existing profiles in place.
 
 - A missing, relative or filesystem-root home causes an error. Keep the project and storage directories separate.

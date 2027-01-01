@@ -11,7 +11,7 @@ internal static class Program
     {
         try
         {
-            var root = DirectoryProfileStorage.GetStorageRoot(Environment.GetEnvironmentVariable("SM_HOME"));
+            var root = DirectoryProfileStorage.GetStorageRoot(Environment.GetEnvironmentVariable("AMBA_SM_HOME"));
             IProfileStorage storage = Environment.GetEnvironmentVariable("SM_PROVIDER")?.ToLowerInvariant() switch
             {
                 null or "directory" => new DirectoryProfileStorage(root),

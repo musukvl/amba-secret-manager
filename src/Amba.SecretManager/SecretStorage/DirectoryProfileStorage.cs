@@ -8,14 +8,14 @@ public sealed class DirectoryProfileStorage(string storageRootDirectory) : IProf
 
     public string LocalPath { get; } = Path.GetFullPath(storageRootDirectory);
 
-    public DirectoryProfileStorage() : this(GetStorageRoot(Environment.GetEnvironmentVariable("SM_HOME"))) { }
+    public DirectoryProfileStorage() : this(GetStorageRoot(Environment.GetEnvironmentVariable("AMBA_SM_HOME"))) { }
 
     internal static string GetStorageRoot(string? configuredHome)
     {
         var home = configuredHome ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
         if (!Path.IsPathFullyQualified(home) || !Directory.Exists(home) || new DirectoryInfo(home).Parent is null)
-            throw new InvalidOperationException("Cannot determine a valid home directory. Set SM_HOME to an existing absolute directory.");
+            throw new InvalidOperationException("Cannot determine a valid home directory. Set AMBA_SM_HOME to an existing absolute directory.");
 
         var fullHome = Path.TrimEndingDirectorySeparator(Path.GetFullPath(home));
         PrivateFiles.RejectLink(fullHome);

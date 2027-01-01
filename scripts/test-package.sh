@@ -10,10 +10,10 @@ mkdir "$WORK/feed" "$WORK/home" "$WORK/app"
 cp "artifacts/Amba.SecretManager.$VERSION.nupkg" "$WORK/feed/"
 
 export NUGET_PACKAGES="$WORK/packages"
-export SM_HOME="$WORK/home"
+export AMBA_SM_HOME="$WORK/home"
 if command -v cygpath >/dev/null; then
     NUGET_PACKAGES="$(cygpath -w "$NUGET_PACKAGES")"
-    SM_HOME="$(cygpath -w "$SM_HOME")"
+    AMBA_SM_HOME="$(cygpath -w "$AMBA_SM_HOME")"
 fi
 
 dotnet tool install Amba.SecretManager --version "$VERSION" --tool-path "$WORK/tools" \

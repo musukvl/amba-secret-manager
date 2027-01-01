@@ -4,7 +4,7 @@
 
 - Requires .NET 11. Replace `sm` with `amba-sm` in commands and scripts.
 - Back up old profiles before upgrading. Rename directories with unsupported names, such as `build:dev`, to a single portable name such as `build-dev`. The `.amba-sm-` prefix is reserved.
-- Use `SM_HOME` to select an existing absolute home directory for either provider. The directory provider uses `.secret-profiles/` and SQLCipher uses `.secret-profiles.db`.
+- Use `AMBA_SM_HOME` to select an existing absolute home directory for either provider. The directory provider uses `.secret-profiles/` and SQLCipher uses `.secret-profiles.db`.
 - Save prepares a complete replacement before moving the old profile. Empty saves require `--force`. Unexpected arguments after `--` are rejected.
 - The CLI checks for links, restricts permissions on stored and restored files, and preserves owner execute permission on Unix.
 - Use `amba-sm show [profile-name]` to inspect saved paths and sizes without printing values or restoring files.

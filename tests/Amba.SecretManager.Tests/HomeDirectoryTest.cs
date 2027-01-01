@@ -37,6 +37,11 @@ public class HomeDirectoryTest : IDisposable
         Assert.Equal(_project.Name, listed.Output.Trim());
 
         File.Delete(env);
+        var shown = await Run("show", home);
+        Assert.Equal(0, shown.ExitCode);
+        Assert.Contains(".env", shown.Output);
+        Assert.False(File.Exists(env));
+
         var loaded = await Run("load", home);
         Assert.True(loaded.ExitCode == 0, loaded.Output);
         Assert.Equal("DEMO=value", File.ReadAllText(env));
@@ -54,7 +59,7 @@ public class HomeDirectoryTest : IDisposable
 
         var failed = await Run("save", null, Path.Combine(_root.FullName, "missing"));
         Assert.NotEqual(0, failed.ExitCode);
-        Assert.Contains("SM_HOME", failed.Output);
+        Assert.Contains("AMBA_SM_HOME", failed.Output);
         Assert.False(Directory.Exists(Path.Combine(_project.FullName, ".secret-profiles")));
     }
 
@@ -66,7 +71,7 @@ public class HomeDirectoryTest : IDisposable
         {
             var result = await Run("save", home);
             Assert.NotEqual(0, result.ExitCode);
-            Assert.Contains("SM_HOME", result.Output);
+            Assert.Contains("AMBA_SM_HOME", result.Output);
         }
 
         Assert.Empty(_root.GetDirectories(".secret-profiles", SearchOption.AllDirectories));
@@ -84,7 +89,7 @@ public class HomeDirectoryTest : IDisposable
         Assert.False(File.Exists(Path.Combine(_root.FullName, ".secret-profiles.db")));
     }
 
-    private async Task<(int ExitCode, string Output)> Run(string command, string? smHome, string? home = null, string? provider = null)
+    private async Task<(int ExitCode, string Output)> Run(string command, string? configuredHome, string? home = null, string? provider = null)
     {
         var start = new ProcessStartInfo("dotnet")
         {
@@ -99,10 +104,10 @@ public class HomeDirectoryTest : IDisposable
         start.Environment.Remove("SM_PROVIDER");
         if (provider != null)
             start.Environment["SM_PROVIDER"] = provider;
-        if (smHome is null)
-            start.Environment.Remove("SM_HOME");
+        if (configuredHome is null)
+            start.Environment.Remove("AMBA_SM_HOME");
         else
-            start.Environment["SM_HOME"] = smHome;
+            start.Environment["AMBA_SM_HOME"] = configuredHome;
 
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
